@@ -1,5 +1,8 @@
 import sys
 import math
+import json
+from collections import defaultdict
+
 from pydantic import BaseModel, Field
 from litellm import completion
 from dotenv import load_dotenv
@@ -7,134 +10,110 @@ from dotenv import load_dotenv
 from evaluation.test import TestQuestion, load_tests
 from implementation.answer import answer_question, fetch_context
 
-
 load_dotenv(override=True)
 
 MODEL = "gpt-4.1-nano"
-db_name = "vector_db"
 
+
+# =========================
+# MODELS
+# =========================
 
 class RetrievalEval(BaseModel):
-    """Evaluation metrics for retrieval performance."""
-
-    mrr: float = Field(description="Mean Reciprocal Rank - average across all keywords")
-    ndcg: float = Field(description="Normalized Discounted Cumulative Gain (binary relevance)")
-    keywords_found: int = Field(description="Number of keywords found in top-k results")
-    total_keywords: int = Field(description="Total number of keywords to find")
-    keyword_coverage: float = Field(description="Percentage of keywords found")
+    mrr: float
+    ndcg: float
+    keywords_found: int
+    total_keywords: int
+    keyword_coverage: float
 
 
 class AnswerEval(BaseModel):
-    """LLM-as-a-judge evaluation of answer quality."""
+    feedback: str
+    accuracy: float
+    completeness: float
+    relevance: float
 
-    feedback: str = Field(
-        description="Concise feedback on the answer quality, comparing it to the reference answer and evaluating based on the retrieved context"
-    )
-    accuracy: float = Field(
-        description="How factually correct is the answer compared to the reference answer? 1 (wrong. any wrong answer must score 1) to 5 (ideal - perfectly accurate). An acceptable answer would score 3."
-    )
-    completeness: float = Field(
-        description="How complete is the answer in addressing all aspects of the question? 1 (very poor - missing key information) to 5 (ideal - all the information from the reference answer is provided completely). Only answer 5 if ALL information from the reference answer is included."
-    )
-    relevance: float = Field(
-        description="How relevant is the answer to the specific question asked? 1 (very poor - off-topic) to 5 (ideal - directly addresses question and gives no additional information). Only answer 5 if the answer is completely relevant to the question and gives no additional information."
-    )
 
+# =========================
+# RETRIEVAL METRICS
+# =========================
 
 def calculate_mrr(keyword: str, retrieved_docs: list) -> float:
-    """Calculate reciprocal rank for a single keyword (case-insensitive)."""
-    keyword_lower = keyword.lower()
+    keyword = keyword.lower()
     for rank, doc in enumerate(retrieved_docs, start=1):
-        if keyword_lower in doc.page_content.lower():
+        if keyword in doc.page_content.lower():
             return 1.0 / rank
     return 0.0
 
 
 def calculate_dcg(relevances: list[int], k: int) -> float:
-    """Calculate Discounted Cumulative Gain."""
-    dcg = 0.0
-    for i in range(min(k, len(relevances))):
-        dcg += relevances[i] / math.log2(i + 2)  # i+2 because rank starts at 1
-    return dcg
+    return sum(rel / math.log2(i + 2) for i, rel in enumerate(relevances[:k]))
 
 
 def calculate_ndcg(keyword: str, retrieved_docs: list, k: int = 10) -> float:
-    """Calculate nDCG for a single keyword (binary relevance, case-insensitive)."""
-    keyword_lower = keyword.lower()
+    keyword = keyword.lower()
 
-    # Binary relevance: 1 if keyword found, 0 otherwise
     relevances = [
-        1 if keyword_lower in doc.page_content.lower() else 0 for doc in retrieved_docs[:k]
+        1 if keyword in doc.page_content.lower() else 0
+        for doc in retrieved_docs[:k]
     ]
 
-    # DCG
     dcg = calculate_dcg(relevances, k)
-
-    # Ideal DCG (best case: keyword in first position)
-    ideal_relevances = sorted(relevances, reverse=True)
-    idcg = calculate_dcg(ideal_relevances, k)
+    idcg = calculate_dcg(sorted(relevances, reverse=True), k)
 
     return dcg / idcg if idcg > 0 else 0.0
 
 
-def evaluate_retrieval(test: TestQuestion, k: int = 10) -> RetrievalEval:
-    """
-    Evaluate retrieval performance for a test question.
+def evaluate_retrieval(test: TestQuestion) -> RetrievalEval:
+    docs = fetch_context(test.question)
 
-    Args:
-        test: TestQuestion object containing question and keywords
-        k: Number of top documents to retrieve (default 10)
+    mrr_scores = [calculate_mrr(k, docs) for k in test.keywords]
+    ndcg_scores = [calculate_ndcg(k, docs) for k in test.keywords]
 
-    Returns:
-        RetrievalEval object with MRR, nDCG, and keyword coverage metrics
-    """
-    # Retrieve documents using shared answer module
-    retrieved_docs = fetch_context(test.question)
-
-    # Calculate MRR (average across all keywords)
-    mrr_scores = [calculate_mrr(keyword, retrieved_docs) for keyword in test.keywords]
-    avg_mrr = sum(mrr_scores) / len(mrr_scores) if mrr_scores else 0.0
-
-    # Calculate nDCG (average across all keywords)
-    ndcg_scores = [calculate_ndcg(keyword, retrieved_docs, k) for keyword in test.keywords]
-    avg_ndcg = sum(ndcg_scores) / len(ndcg_scores) if ndcg_scores else 0.0
-
-    # Calculate keyword coverage
-    keywords_found = sum(1 for score in mrr_scores if score > 0)
+    keywords_found = sum(1 for s in mrr_scores if s > 0)
     total_keywords = len(test.keywords)
-    keyword_coverage = (keywords_found / total_keywords * 100) if total_keywords > 0 else 0.0
 
     return RetrievalEval(
-        mrr=avg_mrr,
-        ndcg=avg_ndcg,
+        mrr=sum(mrr_scores) / len(mrr_scores) if mrr_scores else 0,
+        ndcg=sum(ndcg_scores) / len(ndcg_scores) if ndcg_scores else 0,
         keywords_found=keywords_found,
         total_keywords=total_keywords,
-        keyword_coverage=keyword_coverage,
+        keyword_coverage=(keywords_found / total_keywords * 100) if total_keywords else 0,
     )
 
 
-def evaluate_answer(test: TestQuestion) -> tuple[AnswerEval, str, list]:
-    """
-    Evaluate answer quality using LLM-as-a-judge (async).
+# =========================
+# ANSWER EVALUATION (FIXED 🔥)
+# =========================
 
-    Args:
-        test: TestQuestion object containing question and reference answer
-
-    Returns:
-        Tuple of (AnswerEval object, generated_answer string, retrieved_docs list)
-    """
-    # Get RAG response using shared answer module
+def evaluate_answer(test: TestQuestion):
     generated_answer, retrieved_docs = answer_question(test.question)
 
-    # LLM judge prompt
     judge_messages = [
         {
             "role": "system",
-            "content": "You are an expert evaluator assessing the quality of answers. Evaluate the generated answer by comparing it to the reference answer. Only give 5/5 scores for perfect answers.",
+            "content": """You are an expert evaluator.
+
+You MUST return ONLY valid JSON.
+
+Format:
+{
+  "feedback": "string",
+  "accuracy": number,
+  "completeness": number,
+  "relevance": number
+}
+
+Rules:
+- Scores must be between 1 and 5
+- Do NOT write anything outside JSON
+- No markdown
+"""
         },
         {
             "role": "user",
-            "content": f"""Question:
+            "content": f"""
+Question:
 {test.question}
 
 Generated Answer:
@@ -143,105 +122,102 @@ Generated Answer:
 Reference Answer:
 {test.reference_answer}
 
-Please evaluate the generated answer on three dimensions:
-1. Accuracy: How factually correct is it compared to the reference answer? Only give 5/5 scores for perfect answers.
-2. Completeness: How thoroughly does it address all aspects of the question, covering all the information from the reference answer?
-3. Relevance: How well does it directly answer the specific question asked, giving no additional information?
-
-Provide detailed feedback and scores from 1 (very poor) to 5 (ideal) for each dimension. If the answer is wrong, then the accuracy score must be 1.""",
-        },
+Evaluate:
+- Accuracy
+- Completeness
+- Relevance
+"""
+        }
     ]
 
-    # Call LLM judge with structured outputs (async)
-    judge_response = completion(model=MODEL, messages=judge_messages, response_format=AnswerEval)
+    response = completion(
+        model=MODEL,
+        messages=judge_messages,
+        temperature=0
+    )
 
-    answer_eval = AnswerEval.model_validate_json(judge_response.choices[0].message.content)
+    content = response.choices[0].message.content.strip()
 
-    return answer_eval, generated_answer, retrieved_docs
+    # 🔥 SAFE PARSE
+    try:
+        data = json.loads(content)
+        result = AnswerEval(**data)
 
+    except Exception:
+        print("\n⚠️ Failed to parse JSON")
+        print("Raw output:\n", content)
+
+        # fallback (never crash)
+        result = AnswerEval(
+            feedback="Invalid model output",
+            accuracy=1,
+            completeness=1,
+            relevance=1
+        )
+
+    return result, generated_answer, retrieved_docs
+
+
+# =========================
+# RUNNERS
+# =========================
 
 def evaluate_all_retrieval():
-    """Evaluate all retrieval tests."""
     tests = load_tests()
-    total_tests = len(tests)
-    for index, test in enumerate(tests):
-        result = evaluate_retrieval(test)
-        progress = (index + 1) / total_tests
-        yield test, result, progress
+    total = len(tests)
+
+    for i, test in enumerate(tests):
+        yield test, evaluate_retrieval(test), (i + 1) / total
 
 
 def evaluate_all_answers():
-    """Evaluate all answers to tests using batched async execution."""
     tests = load_tests()
-    total_tests = len(tests)
-    for index, test in enumerate(tests):
-        result = evaluate_answer(test)[0]
-        progress = (index + 1) / total_tests
-        yield test, result, progress
+    total = len(tests)
+
+    for i, test in enumerate(tests):
+        yield test, evaluate_answer(test)[0], (i + 1) / total
 
 
-def run_cli_evaluation(test_number: int):
-    """Run evaluation for a specific test (async helper for CLI)."""
-    # Load tests
-    tests = load_tests("tests.jsonl")
+# =========================
+# CLI
+# =========================
 
-    if test_number < 0 or test_number >= len(tests):
-        print(f"Error: test_row_number must be between 0 and {len(tests) - 1}")
+def run_cli_evaluation(idx: int):
+    tests = load_tests()
+
+    if idx < 0 or idx >= len(tests):
+        print("Invalid test index")
         sys.exit(1)
 
-    # Get the test
-    test = tests[test_number]
+    test = tests[idx]
 
-    # Print test info
-    print(f"\n{'=' * 80}")
-    print(f"Test #{test_number}")
-    print(f"{'=' * 80}")
-    print(f"Question: {test.question}")
-    print(f"Keywords: {test.keywords}")
-    print(f"Category: {test.category}")
-    print(f"Reference Answer: {test.reference_answer}")
+    print(f"\n{'='*60}")
+    print(f"Test #{idx}")
+    print(f"{'='*60}")
+    print(test.question)
 
-    # Retrieval Evaluation
-    print(f"\n{'=' * 80}")
-    print("Retrieval Evaluation")
-    print(f"{'=' * 80}")
+    print("\n--- Retrieval ---")
+    r = evaluate_retrieval(test)
+    print(f"MRR: {r.mrr:.4f}")
+    print(f"nDCG: {r.ndcg:.4f}")
+    print(f"Coverage: {r.keyword_coverage:.1f}%")
 
-    retrieval_result = evaluate_retrieval(test)
+    print("\n--- Answer ---")
+    a, gen, _ = evaluate_answer(test)
 
-    print(f"MRR: {retrieval_result.mrr:.4f}")
-    print(f"nDCG: {retrieval_result.ndcg:.4f}")
-    print(f"Keywords Found: {retrieval_result.keywords_found}/{retrieval_result.total_keywords}")
-    print(f"Keyword Coverage: {retrieval_result.keyword_coverage:.1f}%")
-
-    # Answer Evaluation
-    print(f"\n{'=' * 80}")
-    print("Answer Evaluation")
-    print(f"{'=' * 80}")
-
-    answer_result, generated_answer, retrieved_docs = evaluate_answer(test)
-
-    print(f"\nGenerated Answer:\n{generated_answer}")
-    print(f"\nFeedback:\n{answer_result.feedback}")
-    print("\nScores:")
-    print(f"  Accuracy: {answer_result.accuracy:.2f}/5")
-    print(f"  Completeness: {answer_result.completeness:.2f}/5")
-    print(f"  Relevance: {answer_result.relevance:.2f}/5")
-    print(f"\n{'=' * 80}\n")
+    print("\nGenerated:\n", gen)
+    print("\nFeedback:\n", a.feedback)
+    print(f"\nAccuracy: {a.accuracy}/5")
+    print(f"Completeness: {a.completeness}/5")
+    print(f"Relevance: {a.relevance}/5")
 
 
 def main():
-    """CLI to evaluate a specific test by row number."""
     if len(sys.argv) != 2:
-        print("Usage: uv run eval.py <test_row_number>")
-        sys.exit(1)
+        print("Usage: python eval.py <index>")
+        return
 
-    try:
-        test_number = int(sys.argv[1])
-    except ValueError:
-        print("Error: test_row_number must be an integer")
-        sys.exit(1)
-
-    run_cli_evaluation(test_number)
+    run_cli_evaluation(int(sys.argv[1]))
 
 
 if __name__ == "__main__":

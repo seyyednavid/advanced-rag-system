@@ -1,27 +1,23 @@
 from pathlib import Path
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
-from langchain_chroma import Chroma
-from langchain_huggingface import HuggingFaceEmbeddings
+from langchain_community.vectorstores import Chroma
 from langchain_core.messages import SystemMessage, HumanMessage, convert_to_messages
 from langchain_core.documents import Document
-
 from dotenv import load_dotenv
-
 
 load_dotenv(override=True)
 
 MODEL = "gpt-4.1-nano"
 DB_NAME = str(Path(__file__).parent.parent / "vector_db")
 
-# embeddings = HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
 embeddings = OpenAIEmbeddings(model="text-embedding-3-large")
 RETRIEVAL_K = 10
 
 SYSTEM_PROMPT = """
 You are a knowledgeable, friendly assistant representing the company Insurellm.
-You are chatting with a user about Insurellm.
-If relevant, use the given context to answer any question.
+If relevant, use the given context to answer the question.
 If you don't know the answer, say so.
+
 Context:
 {context}
 """
@@ -32,30 +28,46 @@ llm = ChatOpenAI(temperature=0, model_name=MODEL)
 
 
 def fetch_context(question: str) -> list[Document]:
-    """
-    Retrieve relevant context documents for a question.
-    """
     return retriever.invoke(question, k=RETRIEVAL_K)
 
 
-def combined_question(question: str, history: list[dict] = []) -> str:
-    """
-    Combine all the user's messages into a single string.
-    """
-    prior = "\n".join(m["content"] for m in history if m["role"] == "user")
-    return prior + "\n" + question
+def combined_question(question, prior):
+
+    history_text = ""
+
+    # 🔹 history
+    if isinstance(prior, list):
+        for msg in prior:
+
+            if isinstance(msg, dict):
+                history_text += f"{msg.get('role')}: {msg.get('content')}\n"
+
+            elif hasattr(msg, "content"):
+                role = msg.__class__.__name__.replace("Message", "").lower()
+                history_text += f"{role}: {msg.content}\n"
+
+    elif isinstance(prior, str):
+        history_text = prior
+
+    
+    if isinstance(question, list):
+        question = " ".join(map(str, question))
+
+    return history_text + "\n" + question
 
 
 def answer_question(question: str, history: list[dict] = []) -> tuple[str, list[Document]]:
-    """
-    Answer the given question with RAG; return the answer and the context documents.
-    """
     combined = combined_question(question, history)
+
     docs = fetch_context(combined)
     context = "\n\n".join(doc.page_content for doc in docs)
+
     system_prompt = SYSTEM_PROMPT.format(context=context)
+
     messages = [SystemMessage(content=system_prompt)]
     messages.extend(convert_to_messages(history))
-    messages.append(HumanMessage(content=question))
+    messages.append(HumanMessage(content=str(question)))
+
     response = llm.invoke(messages)
+
     return response.content, docs

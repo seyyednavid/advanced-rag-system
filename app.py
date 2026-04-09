@@ -16,20 +16,20 @@ def clean_source(path):
         return path
 
 
-# ✅ Context UI (single wrapper - clean)
+# ✅ Context UI (HTML safe)
 def format_context(context):
-    result = """
-<div style="
-    background-color: white;
-    padding: 20px;
-    border-radius: 12px;
-    border: 1px solid #eee;
-">
-
-<h2 style='color: #ff7800; margin-bottom: 15px;'>
-📚 Retrieved Context
-</h2>
-"""
+    result = """<div style="
+        background-color: white;
+        padding: 20px;
+        border-radius: 12px;
+        border: 1px solid #eee;
+        height: 560px;
+        overflow-y: auto;
+    ">
+    <h2 style='color: #ff7800; margin-bottom: 15px;'>
+    📚 Retrieved Context
+    </h2>
+    """
 
     for doc in context:
         source = clean_source(doc.metadata.get("source", "Unknown"))
@@ -65,23 +65,31 @@ def format_context(context):
     return result
 
 
-# ✅ Chat logic (unchanged)
 def chat(history):
+    if not history:
+        return history, ""
+
     last_message = history[-1]["content"]
-    prior = history[:-1]
 
-    answer, context = answer_question(last_message, prior)
+    # fix for weird list inputs
+    if isinstance(last_message, list):
+        last_message = " ".join(map(str, last_message))
 
-    history.append({"role": "assistant", "content": answer})
+    answer, context = answer_question(last_message, history[:-1])
+
+    history.append({
+        "role": "assistant",
+        "content": answer
+    })
 
     return history, format_context(context)
 
 
-def main():
 
+
+def main():
     def put_message_in_chatbot(message, history):
         return "", history + [{"role": "user", "content": message}]
-
     theme = gr.themes.Soft(
         font=["Inter", "system-ui", "sans-serif"],
         primary_hue="orange"
@@ -89,54 +97,42 @@ def main():
 
     with gr.Blocks(
         title="Insurellm Assistant",
-        theme=theme,
-        css="""
-        .gradio-container {
-            max-width: 100% !important;
-            padding: 0 40px;
-        }
-        """
+        theme=theme
     ) as ui:
 
-        # ✅ Center Header
+        # ✅ Header
         gr.Markdown("""
 <div style="text-align: center; margin-bottom: 30px;">
-
 <h1 style="font-size: 40px; margin-bottom: 10px;">
 🏢 Insurellm AI Assistant
 </h1>
-
 <p style="font-size: 18px; color: #666;">
 Ask anything about <b>employees</b>, <b>contracts</b>, or <b>products</b>
 </p>
-
 </div>
 """)
 
         with gr.Row():
 
-            # 🔹 Chat Section
+            # 🔹 Chat
             with gr.Column(scale=1):
 
-                chatbot = gr.Chatbot(
+                chatbot = gr.Chatbot( value=[],
                     label="💬 Conversation",
-                    height=600,
-                    type="messages",
-                    show_copy_button=True,
-                    bubble_full_width=False
+                    height=600
                 )
 
                 message = gr.Textbox(
-    placeholder="Ask a question...",
-    show_label=False,
-    container=True
-)
+                    placeholder="Ask a question...",
+                    show_label=False,
+                    container=True
+                )
 
-            # 🔹 Context Section
+            # 🔹 Context (IMPORTANT CHANGE → HTML)
             with gr.Column(scale=1):
 
-                context_markdown = gr.Markdown(
-    value="""
+                context_html = gr.HTML(
+                    value="""
 <div style="
     background-color: white;
     padding: 20px;
@@ -150,9 +146,8 @@ Ask anything about <b>employees</b>, <b>contracts</b>, or <b>products</b>
 ">
     📚 Context will appear here
 </div>
-""",
-    height=600
-)
+"""
+                )
 
         # 🔥 Interaction
         message.submit(
@@ -162,10 +157,10 @@ Ask anything about <b>employees</b>, <b>contracts</b>, or <b>products</b>
         ).then(
             chat,
             inputs=chatbot,
-            outputs=[chatbot, context_markdown]
+            outputs=[chatbot, context_html]   # 👈 مهم
         )
 
-    ui.launch(inbrowser=True)
+    ui.launch(inbrowser=True, theme=theme)
 
 
 if __name__ == "__main__":
