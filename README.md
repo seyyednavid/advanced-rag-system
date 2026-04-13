@@ -1,28 +1,29 @@
-# 🧠 RAG Evaluation & QA System
+# 🧠 Advanced RAG System with Evaluation & Optimization
 
-An end-to-end **Retrieval-Augmented Generation (RAG)** system with:
+An end-to-end **Retrieval-Augmented Generation (RAG)** system designed, evaluated, and optimized using modern techniques.
 
-* 🔍 Semantic search (Chroma vector database)
-* 🤖 LLM-based answering (OpenAI)
-* 📊 Evaluation framework (retrieval + answer quality)
-* 🎨 Interactive UI (Gradio)
-* 📈 Embedding visualization (t-SNE)
+This project demonstrates how to move from a **basic RAG pipeline** to an **advanced, production-ready system** through systematic improvements.
 
 ---
 
 ## 🚀 Project Overview
 
-This project implements a complete **RAG pipeline** that:
+This project implements **two versions of a RAG system**:
 
-1. Ingests documents into a vector database
-2. Retrieves relevant context using semantic search
-3. Generates answers using an LLM
-4. Evaluates:
+### 🔹 1. Baseline RAG (LangChain-based)
 
-   * Retrieval performance
-   * Answer quality using LLM-as-a-judge
+* Simple chunking
+* Single-query retrieval
+* No reranking
+* Standard embedding-based search
 
-The goal is to **analyze how embedding models and retrieval configurations impact performance**.
+### 🔹 2. Advanced RAG (Custom Implementation)
+
+* Query rewriting (LLM)
+* Multi-query retrieval
+* LLM-based reranking
+* Semantic chunking (LLM-generated)
+* Improved evaluation performance
 
 ---
 
@@ -33,10 +34,12 @@ RAG-PROJECT/
 │
 ├── app.py
 ├── evaluator.py
-├── requirements.txt
-├── .env
 │
-├── implementation/
+├── implementation/            # Baseline RAG
+│   ├── answer.py
+│   └── ingest.py
+│
+├── pro_implementation/        # 🚀 Advanced RAG
 │   ├── answer.py
 │   └── ingest.py
 │
@@ -47,87 +50,221 @@ RAG-PROJECT/
 │
 ├── knowledge-base/
 ├── vector_db/
-│
+├── preprocessed_db/
 ├── images/
-└── notebooks/
 ```
 
 ---
 
-## ⚙️ Technologies Used
+# 🧠 Baseline RAG System
 
-* LangChain
-* ChromaDB
-* OpenAI API
-* HuggingFace Embeddings
-* Gradio
-* LiteLLM
-* Pydantic
-* t-SNE
+The baseline system is implemented using **LangChain** and follows a traditional pipeline.
 
----
+## 🔍 Retrieval
 
-## 🧠 RAG Pipeline
+* Vector store: **ChromaDB**
+* Embeddings: `text-embedding-3-large`
+* Retrieval: Top-k similarity search
 
-### 🔍 Retrieval
+### Chunking Strategy
 
-* Vector store: **Chroma**
-* Retriever: `k = {3, 5, 10}`
-
-Chunking:
-
-```
+```python
 RecursiveCharacterTextSplitter(
     chunk_size=500,
     chunk_overlap=200
 )
 ```
 
+👉 This method splits text **based on character count**, not semantic meaning.
+
 ---
 
-### 🤖 Generation
+## 🤖 Generation
 
 * Model: `gpt-4.1-nano`
+* Input:
 
-The system uses:
-
-* Retrieved context
-* User query
-* Conversation history
-
-✔️ History is merged with the query → improves retrieval relevance.
+  * Retrieved chunks
+  * User query
+  * Chat history
 
 ---
 
-## 📈 Embedding Visualization
+## ⚠️ Limitations of Baseline
 
-To understand embedding quality, we used **t-SNE visualization**.
+* No query optimization
+* Retrieval depends only on embedding similarity
+* No reranking → irrelevant chunks may appear
+* Chunking is not semantic
+* Performance limited
 
-### 🔹 HuggingFace Embedding (all-MiniLM-L6-v2)
+---
+
+## 📊 Baseline Evaluation
+
+![Baseline Evaluation](images/Basic_RAG.jpg)
+
+| Metric       | Score    |
+| ------------ | -------- |
+| MRR          | 0.7911   |
+| nDCG         | 0.7918   |
+| Coverage     | 92.8%    |
+| Accuracy     | 4.11 / 5 |
+| Completeness | 3.99 / 5 |
+| Relevance    | 4.70 / 5 |
+
+---
+
+# 🚀 Advanced RAG System
+
+The advanced system replaces LangChain with a **custom architecture** and introduces multiple improvements.
+
+---
+
+## 🔹 1. Query Rewriting (LLM)
+
+User query is rewritten to improve retrieval:
+
+```
+Original Question → LLM → Optimized Query
+```
+
+✔ Improves recall
+✔ Handles ambiguous queries
+
+---
+
+## 🔹 2. Multi-Query Retrieval
+
+Two searches are performed:
+
+* Original query
+* Rewritten query
+
+Then merged:
+
+```
+Query A → Retrieval  
+Query B → Retrieval  
+→ Merge Results
+```
+
+---
+
+## 🔹 3. LLM-Based Reranking
+
+Instead of relying only on vector similarity:
+
+* LLM reorders retrieved chunks based on relevance
+
+✔ Improves precision
+✔ Removes noise
+
+---
+
+## 🔹 4. Semantic Chunking (Key Innovation)
+
+Documents are processed by LLM into structured chunks:
+
+* Headline
+* Summary
+* Original text
+
+```
+[Headline]
+[Summary]
+[Original Content]
+```
+
+✔ Captures meaning instead of raw text splitting
+✔ Improves embedding quality
+
+---
+
+## 🔹 5. Answer Generation
+
+Final answer is generated using:
+
+* Top-ranked chunks
+* Chat history
+* System prompt
+
+---
+
+## 📊 Advanced Evaluation
+
+![Advanced Evaluation](images/Advanced_RAG.jpg)
+
+| Metric       | Score        |
+| ------------ | ------------ |
+| MRR          | **0.8797**   |
+| nDCG         | **0.8553**   |
+| Coverage     | **95.2%**    |
+| Accuracy     | **4.60 / 5** |
+| Completeness | **3.75 / 5** |
+| Relevance    | **4.55 / 5** |
+
+---
+
+# 📈 Performance Improvement
+
+| Metric    | Baseline | Advanced   | Improvement |
+| --------- | -------- | ---------- | ----------- |
+| MRR       | 0.7911   | **0.8797** | ⬆️ +11%     |
+| nDCG      | 0.7918   | **0.8553** | ⬆️ +8%      |
+| Coverage  | 92.8%    | **95.2%**  | ⬆️ +2.4%    |
+| Accuracy  | 4.11     | **4.60**   | ⬆️          |
+| Relevance | 4.70     | 4.55       | ~           |
+
+---
+
+# 📊 Embedding Visualization (t-SNE)
+
+To analyze embedding quality, we visualize vectors in 2D and 3D.
+
+---
+
+## 🔹 HuggingFace Embeddings (Baseline)
+
+### 2D Visualization
 
 ![HF 2D](images/HuggingFaceEmbeddings_all-MiniLM-L6-v2.png)
+
+### 3D Visualization
+
 ![HF 3D](images/HuggingFaceEmbeddings_all-MiniLM-L6-v2-3D.png)
 
 ---
 
-### 🔹 OpenAI Embedding (text-embedding-3-large)
+## 🔹 OpenAI Embeddings (Advanced)
+
+### 2D Visualization
 
 ![OpenAI 2D](images/text-embedding-3-large.png)
+
+### 3D Visualization
+
 ![OpenAI 3D](images/text-embedding-3-large-3d.png)
 
 ---
 
-### 🔥 Key Insight
+## 🔥 Insight from Visualization
 
 * OpenAI embeddings show **clearer clustering**
-* Better semantic grouping
-* Direct improvement in retrieval quality
+* Better separation between topics
+* Leads directly to **better retrieval performance**
 
 ---
 
-## 📊 Evaluation Framework
+# 🎨 Application UI
 
-### 🔍 Retrieval Metrics
+![App UI](images/app.jpg)
+
+---
+
+# 🧪 Evaluation Framework
+
+## 🔍 Retrieval Metrics
 
 * **MRR (Mean Reciprocal Rank)**
 * **nDCG (Normalized Discounted Cumulative Gain)**
@@ -135,77 +272,27 @@ To understand embedding quality, we used **t-SNE visualization**.
 
 ---
 
-### 🤖 Answer Evaluation (LLM-as-a-Judge)
+## 🤖 Answer Evaluation
 
-Each answer is evaluated using:
+LLM-as-a-Judge evaluates:
 
 * Accuracy (1–5)
 * Completeness (1–5)
 * Relevance (1–5)
 
-The LLM compares:
+---
 
-* Generated answer
-* Reference answer
+# ⚠️ Trade-offs
+
+| Feature           | Benefit           | Cost                    |
+| ----------------- | ----------------- | ----------------------- |
+| Query rewriting   | Better retrieval  | Extra API call          |
+| Reranking         | Higher relevance  | Latency                 |
+| Semantic chunking | Better embeddings | Expensive preprocessing |
 
 ---
 
-## 📊 Experimental Results
-
-### 🔹 HuggingFace (all-MiniLM-L6-v2)
-
-| Config          | MRR    | nDCG   | Coverage |
-| --------------- | ------ | ------ | -------- |
-| k=5, chunk=1000 | 0.7298 | 0.7387 | 83.8%    |
-| k=10, chunk=500 | 0.7604 | 0.7657 | 91.9%    |
-| k=3, chunk=1667 | 0.7475 | 0.7645 | 83.3%    |
-
----
-
-### 🔹 OpenAI Embeddings
-
-#### text-embedding-3-small
-
-* MRR: 0.7849
-* nDCG: 0.7837
-* Coverage: 91.5%
-
----
-
-### 🏆 Best Model: text-embedding-3-large
-
-* MRR: **0.7849**
-* nDCG: **0.7837**
-* Coverage: **91.5%**
-* Accuracy: **4.11 / 5**
-* Completeness: **3.99 / 5**
-* Relevance: **4.70 / 5**
-
----
-
-## 📸 Best Evaluation Result
-
-This configuration achieved the best performance:
-
-* Embedding: `text-embedding-3-large`
-* Chunk size: `500`
-* Retriever k: `10`
-
-![Best Eval](images/evals_text-embedding-3-large_chunk=500,k=10.jpg)
-
----
-
-## 🧪 Key Insights
-
-* Higher `k` improves recall but may add noise
-* Smaller chunks improve precision
-* OpenAI embeddings outperform HuggingFace
-* Using history improves retrieval
-* Evaluation is essential for tuning RAG
-
----
-
-## ▶️ How to Run
+# ▶️ How to Run
 
 ### 1. Create environment
 
@@ -214,17 +301,23 @@ python -m venv .venv
 .venv\Scripts\activate
 ```
 
+---
+
 ### 2. Install dependencies
 
 ```
 pip install -r requirements.txt
 ```
 
+---
+
 ### 3. Build vector DB
 
 ```
-python implementation/ingest.py
+python pro_implementation/ingest.py
 ```
+
+---
 
 ### 4. Run chatbot
 
@@ -232,7 +325,9 @@ python implementation/ingest.py
 python app.py
 ```
 
-### 5. Run evaluation dashboard
+---
+
+### 5. Run evaluation
 
 ```
 python evaluator.py
@@ -240,7 +335,7 @@ python evaluator.py
 
 ---
 
-## 🔐 Environment Variables
+# 🔐 Environment Variables
 
 Create `.env`:
 
@@ -250,22 +345,28 @@ OPENAI_API_KEY=your_api_key_here
 
 ---
 
-## 🔮 Future Work
+# 🔮 Future Work
 
-* Reranking models
-* Multi-query retrieval
-...
-
+* Hybrid retrieval (BM25 + vector)
+* Cross-encoder reranking
+* Multi-hop reasoning
+* Latency optimization
+* Caching strategies
 
 ---
 
-## ✨ Summary
+# ✨ Summary
 
-This project delivers a **complete RAG system with evaluation and visualization**, demonstrating:
+This project demonstrates a **complete evolution of a RAG system**:
 
-* Retrieval optimization
-* LLM reasoning
-* Embedding comparison
-* Quantitative performance analysis
+Baseline → Advanced → Measured Improvement
+
+It highlights how:
+
+* Query rewriting
+* Reranking
+* Semantic chunking
+
+can significantly improve real-world RAG performance.
 
 ---
