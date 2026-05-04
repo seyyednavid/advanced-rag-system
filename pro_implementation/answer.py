@@ -170,7 +170,7 @@ def fetch_context_unranked(question):
         if not m:
             m = {}
 
-        # 🔥 inject source if missing
+        # inject source if missing
         if "source" not in m:
             m["source"] = infer_source(d)
 
@@ -259,7 +259,7 @@ Reply only with the list of ranked chunk ids, nothing else.
     order = [int(n) for n in numbers]
 
     if not order:
-        print("⚠️ Empty rerank output")
+        print("Empty rerank output")
         return chunks
 
     return [chunks[i - 1] for i in order if 0 < i <= len(chunks)]

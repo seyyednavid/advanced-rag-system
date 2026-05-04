@@ -2,11 +2,19 @@
 
 An end-to-end **Retrieval-Augmented Generation (RAG)** system designed, evaluated, and optimized using modern techniques.
 
+This project demonstrates the evolution from a **baseline RAG system** to a **hybrid, production-ready RAG pipeline** using LLM-powered ingestion, hybrid retrieval, enrichment, and reranking.
+
 ---
 
-## 🚀 Project Overview
+# 🚀 Project Overview
 
-This project demonstrates the evolution from a **baseline RAG system** to a **hybrid, production-ready RAG pipeline**.
+This system improves traditional RAG by introducing:
+
+- LLM-based **semantic chunking**
+- **Multi-query retrieval** (original + rewritten)
+- **Hybrid search** (vector + BM25)
+- **LLM reranking**
+- **LLM-based enrichment (product summaries)**
 
 ---
 
@@ -22,9 +30,14 @@ This project demonstrates the evolution from a **baseline RAG system** to a **hy
 RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=200)
 ```
 
+👉 Fixed-size chunking based on characters (not semantic)
+
 ### 🤖 Generation
 - Model: `gpt-4.1-nano`
-- Uses retrieved chunks + query + history
+- Input:
+  - Retrieved chunks
+  - User query
+  - Chat history
 
 ---
 
@@ -45,53 +58,97 @@ RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=200)
 
 # 🚀 Advanced RAG System (Final Version)
 
-This system introduces a **Hybrid Retrieval + Enrichment + Reranking pipeline**.
+This system introduces a **Hybrid Retrieval + Semantic Chunking + Enrichment + Reranking pipeline**.
 
 ---
 
-## 🔹 Key Improvements
+# 🔹 1. LLM-Based Semantic Chunking (Ingest Phase)
 
-### 1. Query Rewriting (LLM)
-- Resolves ambiguity
-- Uses conversation history
-- Produces clearer retrieval queries
+Instead of splitting by characters, documents are processed by an LLM.
+
+### Each chunk includes:
+- Headline
+- Summary
+- Original text
+
+### Key logic:
+```python
+AVERAGE_CHUNK_SIZE = 100
+how_many = (len(document["text"]) // AVERAGE_CHUNK_SIZE) + 1
+```
+
+The LLM:
+- decides chunk boundaries
+- creates overlapping chunks (~25%)
+- ensures full document coverage
+
+✔ Meaning-based chunking  
+✔ Better embedding quality  
+✔ Improves retrieval precision  
 
 ---
 
-### 2. Hybrid Retrieval (Vector + BM25)
+# 🔹 2. Query Rewriting (LLM)
 
-This is a **major upgrade** from the baseline.
+User queries are rewritten using conversation history:
 
-Your system combines:
+✔ Resolves pronouns  
+✔ Makes queries explicit  
+✔ Improves retrieval recall  
 
-- **Vector Search (semantic)**
-- **BM25 (keyword-based retrieval)**
+---
 
+# 🔹 3. Multi-Query Retrieval
+
+Your system performs retrieval using:
+
+- Original query
+- Rewritten query
+
+```python
+original_chunks = fetch_context_unranked(question)
+rewritten_chunks = fetch_context_unranked(rewritten)
+```
+
+✔ Captures multiple query variations  
+✔ Improves recall significantly  
+
+---
+
+# 🔹 4. Hybrid Retrieval (Vector + BM25)
+
+You combine:
+
+### 🔹 Vector Search (Semantic)
+- OpenAI embeddings
+- ChromaDB similarity search
+
+### 🔹 BM25 (Keyword Search)
 ```python
 bm25 = BM25Okapi(tokenized_docs)
 ```
 
-#### Why BM25 matters:
-- Captures **exact keyword matches**
-- Handles:
-  - names
-  - numbers
-  - salaries
-  - IDs
-- Fixes embedding blind spots
+BM25 helps with:
+- exact keywords
+- names
+- numbers
+- salaries
+- IDs
 
-✔ Result: **Better recall + robustness**
+✔ Fixes embedding blind spots  
+✔ Improves robustness  
 
 ---
 
-### 3. Product Enrichment (LLM Summaries)
+# 🔹 5. Product Enrichment (LLM)
 
-You generate structured summaries using LLM:
+You generate structured summaries for products:
 
+### Includes:
 - Product description
 - Features
 - Clients (contracts)
-- Related employees
+- Employees
 - Relationships
 
 Stored as:
@@ -99,13 +156,14 @@ Stored as:
 { "type": "product_summary" }
 ```
 
-✔ Enables **multi-hop reasoning**
+✔ Enables **multi-hop reasoning**  
+✔ Connects entities across documents  
 
 ---
 
-### 4. Metadata Fix (Source Injection)
+# 🔹 6. Metadata Enhancement (Source Injection)
 
-You solved the "Unknown source" problem:
+Fix missing metadata:
 
 ```python
 if "source" not in metadata:
@@ -119,30 +177,30 @@ if "source" not in metadata:
 
 ---
 
-### 5. LLM Reranking
+# 🔹 7. LLM Reranking
 
-Instead of relying on similarity scores:
+Chunks are reranked using LLM instead of similarity score:
 
-- LLM ranks chunks based on:
-  - completeness
-  - factual relevance
-  - multi-part coverage
+✔ Prioritizes:
+- completeness
+- factual relevance
+- multi-part coverage
 
 ✔ Removes noise  
-✔ Improves answer quality
+✔ Improves answer quality  
 
 ---
 
-## 🔁 Final Pipeline
+# 🔁 Final Pipeline (Accurate)
 
 ```
 User Question
     ↓
-Query Rewrite
+Query Rewrite (LLM)
     ↓
-Vector Retrieval (Embeddings)
-    +
-BM25 Retrieval (Keywords)
+Multi-Query Retrieval:
+    - Vector Search (original + rewritten)
+    - BM25 Search (original + rewritten)
     ↓
 + Product Summaries (LLM Enrichment)
     ↓
@@ -157,7 +215,7 @@ Final Answer (LLM)
 
 ---
 
-## 📊 Advanced Evaluation
+# 📊 Advanced Evaluation
 
 ![Advanced](images/Advanced.jpg)
 
@@ -187,20 +245,14 @@ Final Answer (LLM)
 
 ## 🔹 HuggingFace (Baseline)
 
-### 2D
 ![HF 2D](images/HuggingFaceEmbeddings_all-MiniLM-L6-v2.png)
-
-### 3D
 ![HF 3D](images/HuggingFaceEmbeddings_all-MiniLM-L6-v2-3D.png)
 
 ---
 
-## 🔹 OpenAI Embeddings (Advanced)
+## 🔹 OpenAI (Advanced)
 
-### 2D
 ![OpenAI 2D](images/text-embedding-3-large.png)
-
-### 3D
 ![OpenAI 3D](images/text-embedding-3-large-3d.png)
 
 ---
@@ -209,7 +261,7 @@ Final Answer (LLM)
 
 - OpenAI embeddings show **clearer clustering**
 - Better topic separation
-- Improves retrieval significantly
+- Leads to improved retrieval
 
 ---
 
@@ -237,9 +289,10 @@ Final Answer (LLM)
 
 | Feature | Benefit | Cost |
 |--------|--------|------|
+| Semantic chunking | Better context | Expensive ingest |
 | Query rewriting | Better recall | API calls |
-| BM25 | Strong keyword matching | Extra compute |
-| Reranking | High precision | Latency |
+| BM25 | Keyword precision | Extra compute |
+| Reranking | High quality | Latency |
 | Enrichment | Multi-hop reasoning | Preprocessing |
 
 ---
@@ -257,7 +310,7 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-### 3. Build DB
+### 3. Build DB (Semantic Chunking)
 ```
 python pro_implementation/ingest.py
 ```
@@ -289,13 +342,12 @@ OPENAI_API_KEY=your_key
 
 # ✨ Summary
 
-This project demonstrates a **modern RAG architecture**:
+This project demonstrates a **modern, production-grade RAG system**:
 
-Baseline → Hybrid Retrieval → Enrichment → Reranking
+✔ LLM-based semantic chunking  
+✔ Hybrid retrieval (BM25 + embeddings)  
+✔ Multi-query retrieval  
+✔ LLM reranking  
+✔ Multi-hop reasoning via enrichment  
 
-✔ Semantic + Keyword retrieval (BM25 + Embeddings)  
-✔ Multi-hop reasoning via summaries  
-✔ Clean metadata & explainable UI  
-✔ Strong evaluation improvements  
-
-👉 Result: **Robust, production-ready RAG system**
+👉 Result: **Robust, scalable, high-quality RAG pipeline**

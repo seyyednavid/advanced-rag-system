@@ -21,7 +21,7 @@ metas = all_docs["metadatas"]
 def create_product_summaries():
     summaries = []
 
-    # 🔥 robust product detection
+    # robust product detection
     products = [
         meta for meta in metas
         if "product" in meta.get("source", "").lower()
@@ -62,7 +62,7 @@ def create_product_summaries():
             print(f"⚠️ Empty combined text for {product_name}")
             continue
 
-        # 🔥 improved prompt (better spanning + holistic)
+        # improved prompt (better spanning + holistic)
         prompt = f"""
 You are analyzing company data for Insurellm.
 
@@ -95,7 +95,7 @@ DATA:
             "product": product_name
         })
 
-    print(f"\n✅ Created {len(summaries)} summaries")
+    print(f"\n Created {len(summaries)} summaries")
     return summaries
 
 
@@ -115,7 +115,7 @@ def add_summaries_to_db(summaries):
 
     vectors = [e.embedding for e in emb]
 
-    # 🔥 safe unique IDs
+    #  safe unique IDs
     ids = [f"summary_{uuid.uuid4()}" for _ in texts]
 
     metadatas = [
@@ -130,14 +130,14 @@ def add_summaries_to_db(summaries):
         metadatas=metadatas
     )
 
-    print(f"🚀 Added {len(texts)} summaries to database")
+    print(f" Added {len(texts)} summaries to database")
 
 
-# 🔥 MAIN
+# MAIN
 if __name__ == "__main__":
-    print("🚀 Starting enrichment process...\n")
+    print(" Starting enrichment process...\n")
 
     summaries = create_product_summaries()
     add_summaries_to_db(summaries)
 
-    print("\n🎉 Enrichment complete!")
+    print("\n Enrichment complete!")
