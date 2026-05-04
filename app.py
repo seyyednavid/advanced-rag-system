@@ -8,7 +8,7 @@ from pro_implementation.answer import answer_question
 load_dotenv(override=True)
 
 
-# ✅ Clean file path
+#  Clean file path to show each chunk belong to which document
 def clean_source(path):
     try:
         p = Path(path)
@@ -17,7 +17,7 @@ def clean_source(path):
         return path
 
 
-# ✅ Context UI (HTML safe)
+#  Context UI (HTML safe)
 def format_context(context):
     result = """<div style="
         background-color: white;
@@ -72,29 +72,55 @@ def chat(history):
 
     last_message = history[-1]["content"]
 
-    # fix for weird list inputs
-    if isinstance(last_message, list):
-        last_message = " ".join(map(str, last_message))
+    # convert dict → string
+    if isinstance(last_message, dict):
+        last_message = last_message.get("text", str(last_message))
 
-    answer, context = answer_question(last_message, history[:-1])
+    last_message = str(last_message)
 
-    history.append({
-        "role": "assistant",
-        "content": answer
-    })
+    clean_history = [
+        {
+            "role": msg["role"],
+            "content": (
+                msg["content"].get("text")
+                if isinstance(msg["content"], dict)
+                else str(msg["content"])
+            )
+        }
+        for msg in history[:-1]
+        if isinstance(msg, dict) and msg.get("content") is not None
+    ]
 
-    return history, format_context(context)
+    answer, context = answer_question(last_message, clean_history)
+
+    # 🔥 THIS is the correct place
+    if isinstance(answer, list):
+        if len(answer) > 0 and isinstance(answer[0], dict):
+            answer = answer[0].get("text", str(answer[0]))
+
+    elif isinstance(answer, dict):
+        answer = answer.get("text", str(answer))
+
+    answer = str(answer)
+
+    return (
+        history + [{"role": "assistant", "content": answer}],
+        format_context(context)
+    )
 
 
 
 
 def main():
+    
     def put_message_in_chatbot(message, history):
         return "", history + [{"role": "user", "content": message}]
+    
     theme = gr.themes.Soft(
         font=["Inter", "system-ui", "sans-serif"],
         primary_hue="orange"
     )
+    
 
     with gr.Blocks(
         title="Insurellm Assistant",
@@ -115,7 +141,7 @@ Ask anything about <b>employees</b>, <b>contracts</b>, or <b>products</b>
 
         with gr.Row():
 
-            # 🔹 Chat
+            #  Chat
             with gr.Column(scale=1):
 
                 chatbot = gr.Chatbot( value=[],
@@ -150,7 +176,7 @@ Ask anything about <b>employees</b>, <b>contracts</b>, or <b>products</b>
 """
                 )
 
-        # 🔥 Interaction
+        # Interaction - Event Chain
         message.submit(
             put_message_in_chatbot,
             inputs=[message, chatbot],
@@ -158,7 +184,7 @@ Ask anything about <b>employees</b>, <b>contracts</b>, or <b>products</b>
         ).then(
             chat,
             inputs=chatbot,
-            outputs=[chatbot, context_html]   # 👈 مهم
+            outputs=[chatbot, context_html]  
         )
 
     ui.launch(inbrowser=True, theme=theme)

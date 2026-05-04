@@ -35,21 +35,20 @@ def combined_question(question, prior):
 
     history_text = ""
 
-    # 🔹 history
     if isinstance(prior, list):
         for msg in prior:
 
             if isinstance(msg, dict):
-                history_text += f"{msg.get('role')}: {msg.get('content')}\n"
+                if msg.get("role") == "user":
+                    history_text += f"{msg.get('content')}\n"
 
             elif hasattr(msg, "content"):
-                role = msg.__class__.__name__.replace("Message", "").lower()
-                history_text += f"{role}: {msg.content}\n"
+                if msg.__class__.__name__ == "HumanMessage":
+                    history_text += f"{msg.content}\n"
 
     elif isinstance(prior, str):
         history_text = prior
 
-    
     if isinstance(question, list):
         question = " ".join(map(str, question))
 
@@ -57,7 +56,10 @@ def combined_question(question, prior):
 
 
 def answer_question(question: str, history: list[dict] = []) -> tuple[str, list[Document]]:
-    combined = combined_question(question, history)
+    retriever_history = history[-4:]  
+    llm_history = history[-10:]       
+
+    combined = combined_question(question, retriever_history)
 
     docs = fetch_context(combined)
     context = "\n\n".join(doc.page_content for doc in docs)
@@ -65,7 +67,7 @@ def answer_question(question: str, history: list[dict] = []) -> tuple[str, list[
     system_prompt = SYSTEM_PROMPT.format(context=context)
 
     messages = [SystemMessage(content=system_prompt)]
-    messages.extend(convert_to_messages(history))
+    messages.extend(convert_to_messages(llm_history))
     messages.append(HumanMessage(content=str(question)))
 
     response = llm.invoke(messages)

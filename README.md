@@ -2,257 +2,214 @@
 
 An end-to-end **Retrieval-Augmented Generation (RAG)** system designed, evaluated, and optimized using modern techniques.
 
-This project demonstrates how to move from a **basic RAG pipeline** to an **advanced, production-ready system** through systematic improvements.
-
 ---
 
 ## 🚀 Project Overview
 
-This project implements **two versions of a RAG system**:
-
-### 🔹 1. Baseline RAG (LangChain-based)
-
-* Simple chunking
-* Single-query retrieval
-* No reranking
-* Standard embedding-based search
-
-### 🔹 2. Advanced RAG (Custom Implementation)
-
-* Query rewriting (LLM)
-* Multi-query retrieval
-* LLM-based reranking
-* Semantic chunking (LLM-generated)
-* Improved evaluation performance
-
----
-
-## 🧱 Project Structure
-
-```
-RAG-PROJECT/
-│
-├── app.py
-├── evaluator.py
-│
-├── implementation/            # Baseline RAG
-│   ├── answer.py
-│   └── ingest.py
-│
-├── pro_implementation/        # 🚀 Advanced RAG
-│   ├── answer.py
-│   └── ingest.py
-│
-├── evaluation/
-│   ├── eval.py
-│   ├── test.py
-│   └── tests.jsonl
-│
-├── knowledge-base/
-├── vector_db/
-├── preprocessed_db/
-├── images/
-```
+This project demonstrates the evolution from a **baseline RAG system** to a **hybrid, production-ready RAG pipeline**.
 
 ---
 
 # 🧠 Baseline RAG System
 
-The baseline system is implemented using **LangChain** and follows a traditional pipeline.
+### 🔍 Retrieval
+- ChromaDB (vector search only)
+- OpenAI embeddings (`text-embedding-3-large`)
+- Top-K similarity search
 
-## 🔍 Retrieval
-
-* Vector store: **ChromaDB**
-* Embeddings: `text-embedding-3-large`
-* Retrieval: Top-k similarity search
-
-### Chunking Strategy
-
+### 📦 Chunking
 ```python
-RecursiveCharacterTextSplitter(
-    chunk_size=500,
-    chunk_overlap=200
-)
+RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=200)
 ```
 
-👉 This method splits text **based on character count**, not semantic meaning.
-
----
-
-## 🤖 Generation
-
-* Model: `gpt-4.1-nano`
-* Input:
-
-  * Retrieved chunks
-  * User query
-  * Chat history
-
----
-
-## ⚠️ Limitations of Baseline
-
-* No query optimization
-* Retrieval depends only on embedding similarity
-* No reranking → irrelevant chunks may appear
-* Chunking is not semantic
-* Performance limited
+### 🤖 Generation
+- Model: `gpt-4.1-nano`
+- Uses retrieved chunks + query + history
 
 ---
 
 ## 📊 Baseline Evaluation
 
-![Baseline Evaluation](images/Basic_RAG.jpg)
+![Baseline](images/Basic_RAG.jpg)
 
-| Metric       | Score    |
-| ------------ | -------- |
-| MRR          | 0.7911   |
-| nDCG         | 0.7918   |
-| Coverage     | 92.8%    |
-| Accuracy     | 4.11 / 5 |
-| Completeness | 3.99 / 5 |
-| Relevance    | 4.70 / 5 |
-
----
-
-# 🚀 Advanced RAG System
-
-The advanced system replaces LangChain with a **custom architecture** and introduces multiple improvements.
+| Metric       | Score |
+|-------------|------|
+| MRR         | 0.7911 |
+| nDCG        | 0.7918 |
+| Coverage    | 92.8% |
+| Accuracy    | 4.11 |
+| Completeness| 3.99 |
+| Relevance   | 4.70 |
 
 ---
 
-## 🔹 1. Query Rewriting (LLM)
+# 🚀 Advanced RAG System (Final Version)
 
-User query is rewritten to improve retrieval:
-
-```
-Original Question → LLM → Optimized Query
-```
-
-✔ Improves recall
-✔ Handles ambiguous queries
+This system introduces a **Hybrid Retrieval + Enrichment + Reranking pipeline**.
 
 ---
 
-## 🔹 2. Multi-Query Retrieval
+## 🔹 Key Improvements
 
-Two searches are performed:
-
-* Original query
-* Rewritten query
-
-Then merged:
-
-```
-Query A → Retrieval  
-Query B → Retrieval  
-→ Merge Results
-```
+### 1. Query Rewriting (LLM)
+- Resolves ambiguity
+- Uses conversation history
+- Produces clearer retrieval queries
 
 ---
 
-## 🔹 3. LLM-Based Reranking
+### 2. Hybrid Retrieval (Vector + BM25)
 
-Instead of relying only on vector similarity:
+This is a **major upgrade** from the baseline.
 
-* LLM reorders retrieved chunks based on relevance
+Your system combines:
 
-✔ Improves precision
-✔ Removes noise
+- **Vector Search (semantic)**
+- **BM25 (keyword-based retrieval)**
+
+```python
+bm25 = BM25Okapi(tokenized_docs)
+```
+
+#### Why BM25 matters:
+- Captures **exact keyword matches**
+- Handles:
+  - names
+  - numbers
+  - salaries
+  - IDs
+- Fixes embedding blind spots
+
+✔ Result: **Better recall + robustness**
 
 ---
 
-## 🔹 4. Semantic Chunking (Key Innovation)
+### 3. Product Enrichment (LLM Summaries)
 
-Documents are processed by LLM into structured chunks:
+You generate structured summaries using LLM:
 
-* Headline
-* Summary
-* Original text
+- Product description
+- Features
+- Clients (contracts)
+- Related employees
+- Relationships
 
+Stored as:
+```json
+{ "type": "product_summary" }
 ```
-[Headline]
-[Summary]
-[Original Content]
-```
 
-✔ Captures meaning instead of raw text splitting
-✔ Improves embedding quality
+✔ Enables **multi-hop reasoning**
 
 ---
 
-## 🔹 5. Answer Generation
+### 4. Metadata Fix (Source Injection)
 
-Final answer is generated using:
+You solved the "Unknown source" problem:
 
-* Top-ranked chunks
-* Chat history
-* System prompt
+```python
+if "source" not in metadata:
+    metadata["source"] = infer_source(text)
+```
+
+✔ Improves:
+- UI clarity
+- Explainability
+- Debugging
+
+---
+
+### 5. LLM Reranking
+
+Instead of relying on similarity scores:
+
+- LLM ranks chunks based on:
+  - completeness
+  - factual relevance
+  - multi-part coverage
+
+✔ Removes noise  
+✔ Improves answer quality
+
+---
+
+## 🔁 Final Pipeline
+
+```
+User Question
+    ↓
+Query Rewrite
+    ↓
+Vector Retrieval (Embeddings)
+    +
+BM25 Retrieval (Keywords)
+    ↓
++ Product Summaries (LLM Enrichment)
+    ↓
+Deduplication
+    ↓
+LLM Reranking
+    ↓
+Top-K Context
+    ↓
+Final Answer (LLM)
+```
 
 ---
 
 ## 📊 Advanced Evaluation
 
-![Advanced Evaluation](images/Advanced_RAG.jpg)
+![Advanced](images/Advanced.jpg)
 
-| Metric       | Score        |
-| ------------ | ------------ |
-| MRR          | **0.8797**   |
-| nDCG         | **0.8553**   |
-| Coverage     | **95.2%**    |
-| Accuracy     | **4.60 / 5** |
-| Completeness | **3.75 / 5** |
-| Relevance    | **4.55 / 5** |
+| Metric       | Score |
+|-------------|------|
+| MRR         | **0.8757** |
+| nDCG        | **0.8606** |
+| Coverage    | **93.8%** |
+| Accuracy    | **4.71 / 5** |
+| Completeness| **4.21 / 5** |
+| Relevance   | **4.73 / 5** |
 
 ---
 
 # 📈 Performance Improvement
 
-| Metric    | Baseline | Advanced   | Improvement |
-| --------- | -------- | ---------- | ----------- |
-| MRR       | 0.7911   | **0.8797** | ⬆️ +11%     |
-| nDCG      | 0.7918   | **0.8553** | ⬆️ +8%      |
-| Coverage  | 92.8%    | **95.2%**  | ⬆️ +2.4%    |
-| Accuracy  | 4.11     | **4.60**   | ⬆️          |
-| Relevance | 4.70     | 4.55       | ~           |
+| Metric | Baseline | Advanced |
+|--------|--------|---------|
+| MRR    | 0.79   | **0.87** |
+| nDCG   | 0.79   | **0.86** |
+| Accuracy | 4.11 | **4.71** |
+| Completeness | 3.99 | **4.21** |
 
 ---
 
-# 📊 Embedding Visualization (t-SNE)
+# 📊 Embedding Visualization
 
-To analyze embedding quality, we visualize vectors in 2D and 3D.
+## 🔹 HuggingFace (Baseline)
 
----
-
-## 🔹 HuggingFace Embeddings (Baseline)
-
-### 2D Visualization
-
+### 2D
 ![HF 2D](images/HuggingFaceEmbeddings_all-MiniLM-L6-v2.png)
 
-### 3D Visualization
-
+### 3D
 ![HF 3D](images/HuggingFaceEmbeddings_all-MiniLM-L6-v2-3D.png)
 
 ---
 
 ## 🔹 OpenAI Embeddings (Advanced)
 
-### 2D Visualization
-
+### 2D
 ![OpenAI 2D](images/text-embedding-3-large.png)
 
-### 3D Visualization
-
+### 3D
 ![OpenAI 3D](images/text-embedding-3-large-3d.png)
 
 ---
 
-## 🔥 Insight from Visualization
+## 🔥 Insight
 
-* OpenAI embeddings show **clearer clustering**
-* Better separation between topics
-* Leads directly to **better retrieval performance**
+- OpenAI embeddings show **clearer clustering**
+- Better topic separation
+- Improves retrieval significantly
 
 ---
 
@@ -264,109 +221,81 @@ To analyze embedding quality, we visualize vectors in 2D and 3D.
 
 # 🧪 Evaluation Framework
 
-## 🔍 Retrieval Metrics
+## Retrieval Metrics
+- MRR (Mean Reciprocal Rank)
+- nDCG (Ranking quality)
+- Coverage (%)
 
-* **MRR (Mean Reciprocal Rank)**
-* **nDCG (Normalized Discounted Cumulative Gain)**
-* **Keyword Coverage (%)**
-
----
-
-## 🤖 Answer Evaluation
-
-LLM-as-a-Judge evaluates:
-
-* Accuracy (1–5)
-* Completeness (1–5)
-* Relevance (1–5)
+## Answer Metrics
+- Accuracy (1–5)
+- Completeness (1–5)
+- Relevance (1–5)
 
 ---
 
 # ⚠️ Trade-offs
 
-| Feature           | Benefit           | Cost                    |
-| ----------------- | ----------------- | ----------------------- |
-| Query rewriting   | Better retrieval  | Extra API call          |
-| Reranking         | Higher relevance  | Latency                 |
-| Semantic chunking | Better embeddings | Expensive preprocessing |
+| Feature | Benefit | Cost |
+|--------|--------|------|
+| Query rewriting | Better recall | API calls |
+| BM25 | Strong keyword matching | Extra compute |
+| Reranking | High precision | Latency |
+| Enrichment | Multi-hop reasoning | Preprocessing |
 
 ---
 
 # ▶️ How to Run
 
-### 1. Create environment
-
+### 1. Setup
 ```
 python -m venv .venv
 .venv\Scripts\activate
 ```
 
----
-
-### 2. Install dependencies
-
+### 2. Install
 ```
 pip install -r requirements.txt
 ```
 
----
-
-### 3. Build vector DB
-
+### 3. Build DB
 ```
 python pro_implementation/ingest.py
 ```
 
----
+### 4. Enrich DB
+```
+python pro_implementation/enrichment.py
+```
 
-### 4. Run chatbot
-
+### 5. Run App
 ```
 python app.py
 ```
 
----
-
-### 5. Run evaluation
-
+### 6. Evaluate
 ```
 python evaluator.py
 ```
 
 ---
 
-# 🔐 Environment Variables
-
-Create `.env`:
+# 🔐 Environment
 
 ```
-OPENAI_API_KEY=your_api_key_here
+OPENAI_API_KEY=your_key
 ```
-
----
-
-# 🔮 Future Work
-
-* Hybrid retrieval (BM25 + vector)
-* Cross-encoder reranking
-* Multi-hop reasoning
-* Latency optimization
-* Caching strategies
 
 ---
 
 # ✨ Summary
 
-This project demonstrates a **complete evolution of a RAG system**:
+This project demonstrates a **modern RAG architecture**:
 
-Baseline → Advanced → Measured Improvement
+Baseline → Hybrid Retrieval → Enrichment → Reranking
 
-It highlights how:
+✔ Semantic + Keyword retrieval (BM25 + Embeddings)  
+✔ Multi-hop reasoning via summaries  
+✔ Clean metadata & explainable UI  
+✔ Strong evaluation improvements  
 
-* Query rewriting
-* Reranking
-* Semantic chunking
-
-can significantly improve real-world RAG performance.
-
----
+👉 Result: **Robust, production-ready RAG system**
