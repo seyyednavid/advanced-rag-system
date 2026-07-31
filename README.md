@@ -2,7 +2,7 @@
 
 An end-to-end **Retrieval-Augmented Generation (RAG)** system designed, evaluated, and optimized using modern techniques.
 
-This project demonstrates the evolution from a **baseline RAG system** to a **hybrid, production-ready RAG pipeline** using LLM-powered ingestion, hybrid retrieval, enrichment, and reranking.
+This project demonstrates the evolution from a **baseline RAG system** to a **hybrid, production-oriented RAG pipeline** using LLM-powered ingestion, hybrid retrieval, enrichment, and reranking.
 
 ---
 
@@ -217,7 +217,7 @@ Final Answer (LLM)
 
 # 📊 Advanced Evaluation
 
-![Advanced](images/Advanced.jpg)
+![Advanced](images/Advanced_RAG.jpg)
 
 | Metric       | Score |
 |-------------|------|
